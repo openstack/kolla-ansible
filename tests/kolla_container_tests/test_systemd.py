@@ -18,6 +18,7 @@ import os
 import sys
 from unittest import mock
 
+import fixtures
 from oslotest import base
 
 sys.modules['dbus'] = mock.MagicMock()
@@ -133,6 +134,32 @@ class TestSystemd(base.BaseTestCase):
             'r'
         )
         open_mock.return_value.read.assert_called_once()
+
+    def _check_unit_change_after(self, **changes):
+        sysdir = self.useFixture(fixtures.TempDir()).path + '/'
+        self.sw.sysdir = sysdir
+        with open(sysdir + 'kolla-test-container.service', 'w') as f:
+            f.write(self.sw.generate_unit_file())
+
+        new_sw = swm.SystemdWorker(dict(self.params_dict, **changes))
+        new_sw.sysdir = sysdir
+        return new_sw.check_unit_change()
+
+    def test_check_unit_change_no_change(self):
+        self.assertFalse(self._check_unit_change_after())
+
+    def test_check_unit_change_restart_policy(self):
+        self.assertTrue(
+            self._check_unit_change_after(restart_policy='on-failure'))
+
+    def test_check_unit_change_restart_retries(self):
+        self.assertTrue(self._check_unit_change_after(restart_retries=5))
+
+    def test_check_unit_change_unless_stopped_is_always(self):
+        self.params_dict['restart_policy'] = 'always'
+        self.sw = swm.SystemdWorker(self.params_dict)
+        self.assertFalse(
+            self._check_unit_change_after(restart_policy='unless-stopped'))
 
     @mock.patch(
         'kolla_systemd_worker.TEMPLATE',

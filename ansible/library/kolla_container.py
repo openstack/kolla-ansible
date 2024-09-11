@@ -16,8 +16,6 @@
 # a hacky way to seed most usages of kolla_container in kolla-ansible ansible
 # playbooks - caution has to be exerted when setting "common_options"
 
-# FIXME(yoctozepto): restart_policy is *not* checked in the container
-
 from ansible.module_utils.basic import AnsibleModule
 import traceback
 
@@ -186,7 +184,9 @@ options:
     type: bool
   restart_policy:
     description:
-      - When docker restarts the container (does not affect checks)
+      - When the container is restarted. This is applied by the generated
+        systemd unit, not by the container engine. C(unless-stopped) is
+        treated as C(always).
     required: False
     type: str
     choices:
