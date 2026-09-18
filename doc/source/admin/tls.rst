@@ -121,6 +121,26 @@ kolla_certificates_dir }}/haproxy.pem`` and ``{{ kolla_certificates_dir
 }}/haproxy-internal.pem`` respectively, where ``kolla_certificates_dir`` is
 ``/etc/kolla/certificates`` by default.
 
+When providing your own certificate, these files are processed as Jinja2
+templates, which allows the certificate to be retrieved from an external
+secret store at deploy time. For example, using the `community.general.tss
+<https://docs.ansible.com/projects/ansible/latest/collections/community/general/tss_lookup.html>`__
+lookup plugin, ``/etc/kolla/certificates/haproxy.pem`` may contain:
+
+.. code-block:: jinja
+
+  {% set secret = lookup('community.general.tss', 102, base_url='https://secretserver.example.com/SecretServer', token=tss_token) %}
+  {% set fields = secret['items'] | items2dict(key_name='slug', value_name='itemValue') %}
+  {{ fields['certificate'] }}
+  {{ fields['private-key'] }}
+
+The ``python-tss-sdk`` package must be installed on the deployment host.
+
+.. note::
+
+  Do not run ``kolla-ansible certificates`` in this case, as it overwrites
+  these files with generated certificates.
+
 If the server certificate provided is not already trusted by clients, then
 the CA certificate file will need to be distributed to the clients. This is
 discussed in more detail in :ref:`admin-tls-openrc` and
