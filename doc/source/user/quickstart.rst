@@ -127,6 +127,22 @@ Install Ansible Galaxy dependencies:
 
    kolla-ansible install-deps
 
+.. note::
+
+   The bundled ``requirements-core.yml`` installs collections from
+   ``https://galaxy.ansible.com``. To install them from a mirror, copy the
+   file from ``/path/to/venv/share/kolla-ansible/requirements-core.yml``,
+   change the ``source`` of each collection and pass it using the
+   ``--requirements`` option. The option can be specified multiple times
+   and replaces both bundled requirements files, so pass the bundled
+   ``requirements.yml`` as well if it is still needed:
+
+   .. code-block:: console
+
+      kolla-ansible install-deps \
+          --requirements /path/to/venv/share/kolla-ansible/requirements.yml \
+          --requirements /etc/kolla/requirements-core.yml
+
 
 Prepare initial configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

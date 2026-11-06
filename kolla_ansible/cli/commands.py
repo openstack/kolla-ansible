@@ -91,9 +91,25 @@ class GatherFacts(KollaAnsibleMixin, Command):
 class InstallDeps(KollaAnsibleMixin, Command):
     """Install Ansible Galaxy dependencies"""
 
+    def get_parser(self, prog_name):
+        parser = super().get_parser(prog_name)
+        group = parser.add_argument_group("Install deps action")
+        group.add_argument(
+            "--requirements",
+            action="append",
+            metavar="<requirements_file>",
+            help="Path to a requirements file to use instead of the "
+                 "bundled requirements.yml and requirements-core.yml, "
+                 "e.g. to install collections from a Galaxy mirror. "
+                 "Can be specified multiple times",
+        )
+        return parser
+
     def take_action(self, parsed_args):
         self.app.LOG.info("Installing Ansible Galaxy dependencies")
-        ansible.install_galaxy_collections()
+        ansible.install_galaxy_collections(
+            requirements=parsed_args.requirements,
+        )
 
 
 class Prechecks(KollaAnsibleMixin, Command):

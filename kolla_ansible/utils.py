@@ -99,8 +99,9 @@ def galaxy_collection_install(requirements_file: str,
     """Install ansible collections needed by kolla-ansible roles."""
     requirements = read_yaml_file(requirements_file)
     if not isinstance(requirements, dict):
-        # Handle legacy role list format, which causes the command to fail.
-        return
+        LOG.error(f"Invalid requirements file {requirements_file}: "
+                  f"expected a mapping with a 'collections' key")
+        sys.exit(1)
     args = ["collection", "install"]
     if collections_path:
         args += ["--collections-path", collections_path]
