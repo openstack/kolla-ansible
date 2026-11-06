@@ -118,6 +118,10 @@ dependencies:
 
    kolla-ansible install-deps
 
+If custom requirements files are used, e.g. to install collections from a
+mirror, pass them again using the ``--requirements`` option, as described in
+the :doc:`quickstart`.
+
 The inventory file for the deployment should be updated, as the newer sample
 inventory files may have updated layout or other relevant changes.
 The ``diff`` tool (or similar) is your friend in this task.
