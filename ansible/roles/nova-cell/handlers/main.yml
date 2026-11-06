@@ -87,7 +87,11 @@
   vars:
     service_name: "nova-libvirt"
     service: "{{ nova_cell_services[service_name] }}"
-    nova_libvirt_notify: "{{ ['Checking libvirt container is ready', 'Create libvirt SASL user'] if libvirt_enable_sasl | bool else [] }}"
+    nova_libvirt_notify: >-
+      {{ (['Checking libvirt container is ready', 'Create libvirt SASL user']
+          if libvirt_enable_sasl | bool else []) +
+         (['Define libvirt secrets']
+          if nova_backend == 'rbd' or cinder_backend_ceph | bool else []) }}
   become: true
   kolla_container:
     action: "recreate_or_restart_container"
@@ -132,6 +136,42 @@
     executable: /bin/bash
   changed_when: true
   no_log: true
+
+# NOTE: The Ceph secrets are not copied into /etc/libvirt/secrets by
+# kolla_set_configs, as that directory is on the nova_libvirt_secrets volume
+# and belongs to libvirt. Define them through libvirt instead, so that a
+# changed key replaces the old one.
+- name: Define libvirt secrets
+  vars:
+    secrets_dir: "{{ container_config_directory }}/secrets"
+  become: true
+  ansible.builtin.command:
+    argv:
+      - "{{ kolla_container_engine }}"
+      - exec
+      - nova_libvirt
+      - sh
+      - -c
+      - >-
+        virsh -q secret-define --file "$1/$2.xml" &&
+        virsh -q secret-set-value --secret "$2" --file "$1/$2.base64"
+      - sh
+      - "{{ secrets_dir }}"
+      - "{{ item.uuid }}"
+  register: define_libvirt_secrets
+  until: define_libvirt_secrets is succeeded
+  retries: 10
+  delay: 3
+  changed_when: true
+  when:
+    - kolla_action != "config"
+    - external_ceph_cephx_enabled | bool
+    - item.enabled | bool
+  with_items:
+    - uuid: "{{ rbd_secret_uuid }}"
+      enabled: "{{ nova_backend == 'rbd' }}"
+    - uuid: "{{ cinder_rbd_secret_uuid }}"
+      enabled: "{{ cinder_backend_ceph }}"
 
 - name: Reload libvirtd
   become: true
