@@ -304,15 +304,25 @@ def run_playbooks(parsed_args, playbooks: list, extra_vars: dict = {},
         sys.exit(e.returncode)
 
 
-def install_galaxy_collections(force: bool = True) -> None:
+def install_galaxy_collections(force: bool = True,
+                               requirements: list = None) -> None:
     """Install Ansible Galaxy collection dependencies.
 
     Installs collection dependencies specified in kolla-ansible,
     and if present, in kolla-ansibnle configuration.
 
     :param force: Whether to force reinstallation of roles.
+    :param requirements: Paths to requirements files to use instead of
+        the bundled requirements.yml and requirements-core.yml.
     """
-    requirements = utils.get_data_files_path("requirements.yml")
-    requirements_core = utils.get_data_files_path("requirements-core.yml")
-    utils.galaxy_collection_install(requirements, force=force)
-    utils.galaxy_collection_install(requirements_core, force=force)
+    if requirements:
+        LOG.warning("Using custom requirements files instead of the bundled "
+                    "requirements.yml and requirements-core.yml: %s",
+                    ", ".join(requirements))
+    else:
+        requirements = [
+            utils.get_data_files_path("requirements.yml"),
+            utils.get_data_files_path("requirements-core.yml"),
+        ]
+    for requirements_file in requirements:
+        utils.galaxy_collection_install(requirements_file, force=force)
