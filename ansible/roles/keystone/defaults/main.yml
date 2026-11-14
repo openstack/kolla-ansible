@@ -8,6 +8,7 @@ keystone_services:
     volumes: "{{ keystone_api_default_volumes + keystone_api_extra_volumes }}"
     dimensions: "{{ keystone_api_dimensions }}"
     healthcheck: "{{ keystone_api_healthcheck }}"
+    wait_for_healthy: "{{ keystone_api_wait_for_healthy }}"
     wsgi: "keystone.wsgi.api:application"
     haproxy:
       keystone_internal:
@@ -52,6 +53,7 @@ keystone_services:
     volumes: "{{ keystone_httpd_default_volumes + keystone_httpd_extra_volumes }}"
     dimensions: "{{ keystone_httpd_dimensions }}"
     healthcheck: "{{ keystone_httpd_healthcheck }}"
+    wait_for_healthy: "{{ keystone_httpd_wait_for_healthy }}"
   keystone-ssh:
     container_name: "keystone_ssh"
     group: "keystone"
@@ -151,6 +153,8 @@ keystone_api_healthcheck:
   start_period: "{{ keystone_api_healthcheck_start_period }}"
   test: "{% if keystone_api_enable_healthchecks | bool %}{{ keystone_api_healthcheck_test }}{% else %}NONE{% endif %}"
   timeout: "{{ keystone_api_healthcheck_timeout }}"
+keystone_api_wait_for_healthy: "{{ default_container_wait_for_healthy }}"
+keystone_api_restart_throttle: "{{ default_container_restart_throttle }}"
 
 keystone_httpd_enable_healthchecks: "{{ enable_container_healthchecks }}"
 keystone_httpd_healthcheck_interval: "{{ default_container_healthcheck_interval }}"
@@ -168,6 +172,8 @@ keystone_httpd_healthcheck:
   start_period: "{{ keystone_httpd_healthcheck_start_period }}"
   test: "{% if keystone_httpd_enable_healthchecks | bool %}{{ keystone_httpd_healthcheck_test }}{% else %}NONE{% endif %}"
   timeout: "{{ keystone_httpd_healthcheck_timeout }}"
+keystone_httpd_wait_for_healthy: "{{ default_container_wait_for_healthy }}"
+keystone_httpd_restart_throttle: "{{ default_container_restart_throttle }}"
 
 keystone_fernet_enable_healthchecks: "{{ enable_container_healthchecks }}"
 keystone_fernet_healthcheck_interval: "{{ default_container_healthcheck_interval }}"
