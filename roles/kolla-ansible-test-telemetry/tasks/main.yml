@@ -1,0 +1,21 @@
+---
+# NOTE: There are no openstack.cloud modules for Aodh and Gnocchi.
+- name: Test Telemetry
+  environment:
+    OS_CLIENT_CONFIG_FILE: "{{ test_telemetry_clouds_yaml }}"
+    OS_CLOUD: "{{ test_telemetry_cloud }}"
+  block:
+    - name: List Aodh alarms
+      ansible.builtin.command:
+        cmd: "{{ test_telemetry_openstack_cmd }} alarm list"
+      changed_when: false
+
+    - name: List Gnocchi metrics
+      ansible.builtin.command:
+        cmd: "{{ test_telemetry_openstack_cmd }} metric list"
+      changed_when: false
+
+    - name: List Gnocchi resources
+      ansible.builtin.command:
+        cmd: "{{ test_telemetry_openstack_cmd }} metric resource list"
+      changed_when: false
