@@ -1,0 +1,44 @@
+---
+- name: Test NFV scenario
+  environment:
+    OS_CLIENT_CONFIG_FILE: "{{ test_scenario_nfv_clouds_yaml }}"
+    OS_CLOUD: "{{ test_scenario_nfv_cloud }}"
+  vars:
+    ansible_python_interpreter: "{{ kolla_ansible_venv_path }}/bin/python"
+  module_defaults:
+    group/openstack.cloud.openstack:
+      cloud: "{{ test_scenario_nfv_cloud }}"
+  block:
+    # NOTE: There are no openstack.cloud modules for Tacker.
+    - name: List Tacker VIMs and VNFs
+      ansible.builtin.command:
+        cmd: "{{ test_scenario_nfv_openstack_cmd }} {{ item }} list"
+      changed_when: false
+      loop:
+        - vim
+        - vnf
+
+    - name: List Barbican secrets
+      openstack.cloud.resources:
+        service: key_manager
+        type: secret
+
+    - name: List Mistral workflows and executions
+      openstack.cloud.resources:
+        service: workflow
+        type: "{{ item }}"
+      loop:
+        - workflow
+        - execution
+
+    # NOTE: openstacksdk does not support Mistral action executions.
+    - name: List Mistral action executions
+      ansible.builtin.command:
+        cmd: "{{ test_scenario_nfv_openstack_cmd }} action execution list"
+      changed_when: false
+
+    - name: List Nova servers
+      openstack.cloud.server_info:
+
+    - name: List Heat stacks
+      openstack.cloud.stack_info:
