@@ -1,0 +1,48 @@
+---
+- name: Test HA cluster
+  become: true
+  block:
+    - name: Query Pacemaker CIB
+      ansible.builtin.command:
+        cmd: "{{ container_engine }} exec hacluster_pacemaker cibadmin -VVVVVV --query --local"
+      changed_when: false
+
+    - name: Get Pacemaker cluster status
+      ansible.builtin.command:
+        cmd: "{{ container_engine }} exec -e PCMK_debug=no hacluster_pacemaker crm_mon -VVVVV --one-shot"
+      changed_when: false
+      register: test_masakari_crm_mon
+
+    - name: Verify Pacemaker cluster configuration
+      ansible.builtin.command:
+        cmd: "{{ container_engine }} exec -e PCMK_debug=no hacluster_pacemaker crm_verify -VVVVV --live-check"
+      changed_when: false
+
+    - name: Assert that all cluster members are online
+      ansible.builtin.assert:
+        that:
+          - "'Online: [ ' ~ test_masakari_full_members | join(' ') ~ ' ]' in test_masakari_crm_mon.stdout"
+          - "'RemoteOnline: [ ' ~ test_masakari_remote_members | join(' ') ~ ' ]' in test_masakari_crm_mon.stdout"
+        fail_msg: Full or remote cluster members missing
+
+# NOTE: There are no openstack.cloud modules for Masakari.
+- name: Test Masakari
+  environment:
+    OS_CLIENT_CONFIG_FILE: "{{ test_masakari_clouds_yaml }}"
+    OS_CLOUD: "{{ test_masakari_cloud }}"
+  block:
+    - name: Create Masakari segment
+      ansible.builtin.command:
+        cmd: "{{ test_masakari_openstack_cmd }} segment create test_segment auto COMPUTE"
+      changed_when: true
+
+    - name: Add hosts to Masakari segment
+      ansible.builtin.command:
+        cmd: "{{ test_masakari_openstack_cmd }} segment host create {{ item }} COMPUTE SSH test_segment"
+      changed_when: true
+      loop: "{{ test_masakari_remote_members }}"
+
+    - name: Delete Masakari segment
+      ansible.builtin.command:
+        cmd: "{{ test_masakari_openstack_cmd }} segment delete test_segment"
+      changed_when: true
