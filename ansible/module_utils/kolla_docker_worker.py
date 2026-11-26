@@ -405,12 +405,14 @@ class DockerWorker(ContainerWorker):
             if self.params.get('restart_policy') == 'oneshot':
                 self.dc.start(container=self.params.get('name'))
             else:
+                started_at = self.get_started_at()
                 self.systemd.create_unit_file()
                 if not self.systemd.start():
                     self.module.fail_json(
                         changed=True,
                         msg="Container timed out",
                         **self.check_container())
+                self.wait_for_started(started_at)
                 self.wait_for_healthy()
 
         # We do not want to detach so we wait around for container to exit
@@ -473,12 +475,14 @@ class DockerWorker(ContainerWorker):
         else:
             self.changed = True
             if self.params.get('restart_policy') != 'oneshot':
+                started_at = info.get('State', {}).get('StartedAt')
                 self.systemd.create_unit_file()
                 if not self.systemd.restart():
                     self.module.fail_json(
                         changed=True,
                         msg="Container timed out",
                         **self.check_container())
+                self.wait_for_started(started_at)
                 self.wait_for_healthy()
             else:
                 self.dc.stop(name, timeout=graceful_timeout)

@@ -657,12 +657,14 @@ class PodmanWorker(ContainerWorker):
                 container = self.check_container()
                 container.start()
             else:
+                started_at = self.get_started_at()
                 self.systemd.create_unit_file()
                 if not self.systemd.start():
                     self.module.fail_json(
                         changed=True,
                         msg="Container timed out",
                         **self.check_container().attrs)
+                self.wait_for_started(started_at)
                 self.wait_for_healthy()
 
         if not self.params.get('detach'):
@@ -724,6 +726,7 @@ class PodmanWorker(ContainerWorker):
             )
         else:
             self.changed = True
+            started_at = container.attrs.get('State', {}).get('StartedAt')
             self.systemd.create_unit_file()
 
             if not self.systemd.restart():
@@ -731,6 +734,7 @@ class PodmanWorker(ContainerWorker):
                     changed=True,
                     msg="Container timed out",
                     **container.attrs)
+            self.wait_for_started(started_at)
             self.wait_for_healthy()
 
     def create_volume(self, name=None):

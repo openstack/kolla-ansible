@@ -373,10 +373,12 @@ class TestContainer(base.BaseTestCase):
         container = mock.Mock()
         self.pw.check_container = mock.Mock(return_value=container)
 
+        self.pw.wait_for_started = mock.Mock()
         self.pw.start_container()
         self.assertTrue(self.pw.changed)
         container.start.assert_not_called()
         self.pw.systemd.start.assert_called_once()
+        self.pw.wait_for_started.assert_called_once()
 
     def test_start_container_no_detach(self):
         self.fake_data['params'].update({'name': 'my_container',
@@ -459,6 +461,7 @@ class TestContainer(base.BaseTestCase):
         self.pw.check_container = mock.Mock(return_value=container)
         self.pw.systemd.start = mock.Mock(return_value=False)
 
+        self.pw.wait_for_started = mock.Mock()
         self.pw.start_container()
         self.assertTrue(self.pw.changed)
         container.start.assert_not_called()
@@ -573,11 +576,13 @@ class TestContainer(base.BaseTestCase):
                                     'action': 'restart_container'})
         self.pw.pc.containers.list.return_value = get_containers(
             self.fake_data['containers'])
+        self.pw.wait_for_started = mock.Mock()
         self.pw.restart_container()
 
         self.assertTrue(self.pw.changed)
         self.pw.pc.containers.list.assert_called_once_with(all=True)
         self.pw.systemd.restart.assert_called_once_with()
+        self.pw.wait_for_started.assert_called_once()
 
     def test_restart_container_not_exists(self):
         self.pw = get_PodmanWorker({'name': 'fake-container',
@@ -598,6 +603,7 @@ class TestContainer(base.BaseTestCase):
         my_container = full_cont_list[0]
         self.pw.pc.containers.list.return_value = full_cont_list
         self.pw.systemd.restart = mock.Mock(return_value=False)
+        self.pw.wait_for_started = mock.Mock()
         self.pw.restart_container()
 
         self.assertTrue(self.pw.changed)
@@ -2099,3 +2105,89 @@ class TestWaitForHealthy(base.BaseTestCase):
             changed=True,
             msg="Container my_container disappeared while waiting for "
                 "healthy state")
+
+
+class TestWaitForStarted(base.BaseTestCase):
+    def setUp(self):
+        super().setUp()
+
+    def _get_worker(self, extra_params=None):
+        params = {'name': 'my_container', 'client_timeout': 120}
+        if extra_params:
+            params.update(extra_params)
+        return get_PodmanWorker(params)
+
+    def test_get_started_at(self):
+        pw = self._get_worker()
+        pw.get_container_info = mock.Mock(return_value={
+            'State': {'StartedAt': '2026-11-26T13:08:06Z'}
+        })
+        self.assertEqual('2026-11-26T13:08:06Z', pw.get_started_at())
+
+    def test_get_started_at_no_container(self):
+        pw = self._get_worker()
+        pw.get_container_info = mock.Mock(return_value=None)
+        self.assertIsNone(pw.get_started_at())
+
+    @mock.patch('ansible.module_utils.kolla_container_worker.sleep')
+    def test_wait_for_started_already_started(self, mock_sleep):
+        pw = self._get_worker()
+        pw.get_container_info = mock.Mock(return_value={
+            'State': {'StartedAt': '2026-11-26T13:08:06Z'}
+        })
+        pw.wait_for_started()
+        pw.module.fail_json.assert_not_called()
+        mock_sleep.assert_not_called()
+
+    @mock.patch('ansible.module_utils.kolla_container_worker.sleep')
+    def test_wait_for_started_new_container(self, mock_sleep):
+        pw = self._get_worker()
+        never = '0001-01-01T00:00:00Z'
+        pw.get_container_info = mock.Mock(side_effect=[
+            {'State': {'StartedAt': never}},
+            {'State': {'StartedAt': never}},
+            {'State': {'StartedAt': '2026-11-26T13:08:06Z'}},
+        ])
+        pw.wait_for_started(never)
+        pw.module.fail_json.assert_not_called()
+        self.assertEqual(2, mock_sleep.call_count)
+
+    @mock.patch('ansible.module_utils.kolla_container_worker.sleep')
+    def test_wait_for_started_restarted(self, mock_sleep):
+        pw = self._get_worker()
+        old = '2026-11-26T12:00:00Z'
+        pw.get_container_info = mock.Mock(side_effect=[
+            {'State': {'StartedAt': old}},
+            {'State': {'StartedAt': '2026-11-26T13:08:06Z'}},
+        ])
+        pw.wait_for_started(old)
+        pw.module.fail_json.assert_not_called()
+        self.assertEqual(1, mock_sleep.call_count)
+
+    @mock.patch('ansible.module_utils.kolla_container_worker.sleep')
+    def test_wait_for_started_timeout(self, mock_sleep):
+        pw = self._get_worker({'client_timeout': 2})
+        pw.module.fail_json.side_effect = SystemExit
+        old = '2026-11-26T12:00:00Z'
+        pw.get_container_info = mock.Mock(return_value={
+            'State': {'StartedAt': old}
+        })
+        self.assertRaises(SystemExit, pw.wait_for_started, old)
+        pw.module.fail_json.assert_called_once_with(
+            changed=True,
+            msg="Timed out waiting for container my_container to start")
+
+    @mock.patch('ansible.module_utils.kolla_container_worker.sleep')
+    def test_wait_for_started_container_disappeared(self, mock_sleep):
+        pw = self._get_worker()
+        pw.module.fail_json.side_effect = SystemExit
+        pw.get_container_info = mock.Mock(side_effect=[
+            {'State': {'StartedAt': '0001-01-01T00:00:00Z'}},
+            None,
+        ])
+        self.assertRaises(SystemExit, pw.wait_for_started,
+                          '0001-01-01T00:00:00Z')
+        pw.module.fail_json.assert_called_once_with(
+            changed=True,
+            msg="Container my_container disappeared while waiting for it to "
+                "start")

@@ -1,0 +1,10 @@
+---
+fixes:
+  - |
+    Fixes ``kolla_container`` returning before a container has actually
+    started when it is started or restarted via systemd. systemd marks the
+    unit as running as soon as the container engine CLI is launched, so on
+    slow hosts tasks following a container restart (for example setting
+    ``external_ids`` in the ``openvswitch`` role) could fail. The module now
+    waits for the container to start, up to ``client_timeout``.
+    `LP#2176186 <https://bugs.launchpad.net/kolla-ansible/+bug/2176186>`__
