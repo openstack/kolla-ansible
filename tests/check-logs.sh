@@ -211,12 +211,22 @@ if sudo test -d /var/log/kolla; then
         fi
     done
 
-    if check_fluentd_missing_logs >/dev/null; then
-        any_critical=1
-        echo "(critical) Found some missing log files in fluentd logs. Matches in $fluentd_error_summary_file"
-        check_fluentd_missing_logs >> $fluentd_error_summary_file
-        echo >> $fluentd_error_summary_file
-    fi
+    # NOTE(mikal): in_tail only finds new files every refresh_interval (60s
+    # by default), so retry before believing one is missing.
+    missing_retries=0
+    missing_retries_max=6
+    while check_fluentd_missing_logs >/dev/null; do
+        if [[ $missing_retries -eq $missing_retries_max ]]; then
+            any_critical=1
+            echo "(critical) Found some missing log files in fluentd logs. Matches in $fluentd_error_summary_file"
+            check_fluentd_missing_logs >> $fluentd_error_summary_file
+            echo >> $fluentd_error_summary_file
+            break
+        fi
+        missing_retries=$((missing_retries + 1))
+        echo "Found missing log files in fluentd logs, sleeping 30 seconds"
+        sleep 30
+    done
 fi
 
 if check_docker_log_file_for_sigkill >/dev/null; then
