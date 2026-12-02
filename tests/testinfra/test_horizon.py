@@ -22,6 +22,7 @@ from selenium.common.exceptions import TimeoutException
 from selenium.common.exceptions import WebDriverException
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select
 from selenium.webdriver.support.ui import WebDriverWait
 
@@ -101,6 +102,8 @@ def test_horizon_login(host):
         pass_field.send_keys(admin_password)
         button = driver.find_element(By.CSS_SELECTOR, '.btn-primary')
         button.click()
+        WebDriverWait(driver, 60).until(
+            EC.title_contains('Overview'))
         WebDriverWait(driver, 30).until(
             lambda driver: driver.execute_script(
                 'return document.readyState') == 'complete')
