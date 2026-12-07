@@ -54,6 +54,14 @@
     dimensions: "{{ service.dimensions }}"
     healthcheck: "{{ service.healthcheck | default(omit) }}"
 
+# NOTE: keystone-api only starts once Fernet keys are present. Distribute them
+# before it is restarted, so that it does not wait for keys that deploy.yml
+# would only distribute after all handlers have run.
+- name: Distribute fernet keys
+  ansible.builtin.include_tasks: distribute_fernet.yml
+  listen:
+    - Restart keystone-api container
+
 - name: Restart keystone-api container
   vars:
     service_name: "keystone-api"
