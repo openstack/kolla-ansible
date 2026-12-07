@@ -40,11 +40,52 @@
             valkey_sentinel_port: "26380"
             valkey_sentinel_monitor_name: "kolla-temp"
 
-        - name: Set valkey master host to valkey[0]
+        - name: Get current Redis master from Redis Sentinel
+          become: true
+          changed_when: false
+          delegate_to: "{{ groups['redis'][0] }}"
+          run_once: true  # noqa: run-once[task]
+          command: >-
+            {{ kolla_container_engine }} exec redis_sentinel redis-cli
+            -h {{ 'api' | kolla_address(groups['redis'][0]) }}
+            -p {{ redis_sentinel_port }}
+            SENTINEL get-master-addr-by-name kolla
+          register: redis_sentinel_master
+
+        - name: Set valkey master host to valkey[0] and Redis master/slave hosts
+          vars:
+            _redis_master_address: "{{ redis_sentinel_master.stdout_lines | first | default('') }}"
+            _redis_master_host: >-
+              {%- for host in groups['redis'] if 'api' | kolla_address(host) == _redis_master_address -%}
+              {{ host }}
+              {%- endfor -%}
           set_fact:
             valkey_master_host: "{{ groups['valkey'][0] }}"
-            redis_slave_hosts: "{{ groups['redis'][1:] }}"
+            redis_master_host: "{{ _redis_master_host }}"
+            redis_slave_hosts: "{{ groups['redis'] | difference([_redis_master_host]) }}"
+
+        - name: Validate that Redis master is a host in the redis group
+          assert:
+            that: redis_master_host | length > 0
+            fail_msg: >-
+              Redis Sentinel reports master
+              '{{ redis_sentinel_master.stdout_lines | first | default('') }}',
+              which does not match any host in the redis group.
+
+        - name: Validate that Redis master reports role master
+          become: true
+          changed_when: false
+          delegate_to: "{{ redis_master_host }}"
           run_once: true  # noqa: run-once[task]
+          command: >-
+            {{ kolla_container_engine }} exec redis redis-cli
+            -h {{ 'api' | kolla_address(redis_master_host) }}
+            -p {{ redis_port }}
+            -a {{ redis_master_password }} --no-auth-warning
+            info replication
+          register: redis_master_role
+          failed_when: "'role:master' not in redis_master_role.stdout"
+          no_log: true
 
         - name: Start Valkey on temporary ports with temp sentinel monitor name
           include_role:
@@ -61,6 +102,23 @@
             valkey-cli -h {{ api_interface_address }} -p {{ valkey_server_port }} info replication
           register: valkey_replication
           until: "'master_link_status:up' in valkey_replication.stdout"
+          retries: 30
+          delay: 2
+
+        - name: Wait for Redis Sentinel to discover Valkey as a replica
+          become: true
+          changed_when: false
+          delegate_to: "{{ redis_master_host }}"
+          run_once: true  # noqa: run-once[task]
+          command: >-
+            {{ kolla_container_engine }} exec redis_sentinel redis-cli
+            -h {{ 'api' | kolla_address(redis_master_host) }}
+            -p {{ redis_sentinel_port }}
+            SENTINEL replicas kolla
+          register: redis_sentinel_replicas
+          until: >-
+            ('api' | kolla_address(valkey_master_host) | put_address_in_context('url'))
+            ~ ':' ~ valkey_server_port in redis_sentinel_replicas.stdout_lines
           retries: 30
           delay: 2
 

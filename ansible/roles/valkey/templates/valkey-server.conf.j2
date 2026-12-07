@@ -10,7 +10,7 @@ port {{ valkey_server_port }}
 protected-mode no
 {%     if inventory_hostname == groups['valkey'][0] %}
 {#     Migration mode: valkey[0] replicates from Redis #}
-replicaof {{ 'api' | kolla_address(groups['redis'][0]) }} {{ redis_port }}
+replicaof {{ 'api' | kolla_address(redis_master_host | default(groups['redis'][0])) }} {{ redis_port }}
 masterauth {{ redis_master_password }}
 {%     elif not inventory_hostname == groups['valkey'][0] %}
 {#     Secondary valkey nodes replicate from valkey[0] #}
