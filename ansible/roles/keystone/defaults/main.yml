@@ -128,6 +128,13 @@ keystone_httpd_dimensions: "{{ default_container_dimensions }}"
 keystone_fernet_dimensions: "{{ default_container_dimensions }}"
 keystone_ssh_dimensions: "{{ default_container_dimensions }}"
 
+# uWSGI in keystone-api listens on localhost behind keystone-httpd when
+# federation is enabled, which then terminates TLS instead.
+keystone_api_uwsgi_host: >-
+  {{ '127.0.0.1' if enable_keystone_federation | bool
+  else api_interface_address | put_address_in_context('url') }}
+keystone_api_uwsgi_tls_backend: "{{ keystone_enable_tls_backend | bool and not enable_keystone_federation | bool }}"
+
 keystone_api_enable_healthchecks: "{{ enable_container_healthchecks }}"
 keystone_api_healthcheck_interval: "{{ default_container_healthcheck_interval }}"
 keystone_api_healthcheck_retries: "{{ default_container_healthcheck_retries }}"
@@ -135,8 +142,8 @@ keystone_api_healthcheck_start_period: "{{ default_container_healthcheck_start_p
 keystone_api_healthcheck_test:
   - "CMD-SHELL"
   - >-
-    healthcheck_curl {{ 'https' if keystone_enable_tls_backend | bool else 'http' }}://{{
-    api_interface_address | put_address_in_context('url') }}:{{ keystone_public_listen_port }}/healthcheck
+    healthcheck_curl {{ 'https' if keystone_api_uwsgi_tls_backend | bool else 'http' }}://{{
+    keystone_api_uwsgi_host }}:{{ keystone_listen_port }}/healthcheck
 keystone_api_healthcheck_timeout: "{{ default_container_healthcheck_timeout }}"
 keystone_api_healthcheck:
   interval: "{{ keystone_api_healthcheck_interval }}"
