@@ -12,6 +12,7 @@
 
 import os
 from string import Template
+from time import monotonic
 from time import sleep
 
 import dbus
@@ -220,14 +221,17 @@ class SystemdWorker(object):
         return None
 
     def wait_for_unit(self, timeout, state='running'):
-        delay = 5
-        elapsed = 0
+        # NOTE(mnasiadka): Units usually reach the requested state within
+        # a second, so poll often at first and back off, instead of always
+        # sleeping a fixed 5 seconds after the first check.
+        delay = 0.1
+        deadline = monotonic() + timeout
 
         while True:
             if self.get_unit_state() == state:
                 return True
-            elif elapsed > timeout:
+            elif monotonic() > deadline:
                 return False
             else:
                 sleep(delay)
-                elapsed += delay
+                delay = min(delay * 2, 1)
