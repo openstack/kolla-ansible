@@ -105,6 +105,16 @@ be passed with the ``keystone_federation_oidc_additional_options`` variable:
     keystone_federation_oidc_additional_options:
       OIDCOutgoingProxy: "http://proxy.example.com"
 
+By default, Keystone is configured to authenticate with federated providers
+using an
+`Authorization Code <https://oauth.net/2/grant-types/authorization-code/>`__
+OAuth flow. Other supported OAuth flows from your provider's
+``response_types_supported`` list can be configured by overriding:
+
+.. code-block:: yaml
+
+    keystone_federation_oidc_response_type: code
+
 When using OIDC, operators can also use the following variable
 to customize the delay to retry authenticating in the IdP if the
 authentication has timeout:
