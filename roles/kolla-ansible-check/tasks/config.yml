@@ -1,0 +1,38 @@
+---
+- name: Find generated configuration files
+  become: true
+  ansible.builtin.find:
+    paths: "{{ kolla_ansible_check_config_path }}"
+    file_type: any
+    recurse: true
+    hidden: true
+    get_checksum: false
+  register: kolla_ansible_check_config_find
+
+- name: Check permissions and ownership of generated configuration files
+  vars:
+    kolla_ansible_check_config_files: >-
+      {{ kolla_ansible_check_config_find.files
+         | rejectattr('path', 'match', '^(' ~ kolla_ansible_check_config_exclude_regexes | join('|') ~ ')$')
+         | rejectattr('path', 'match', '.*/(' ~ kolla_ansible_check_config_exclude_names | map('regex_escape') | join('|') ~ ')$')
+         | list }}
+    kolla_ansible_check_config_expected_owner: "{{ kolla_ansible_check_config_owner_user }}:{{ kolla_ansible_check_config_owner_group }}"
+    kolla_ansible_check_config_errors: >-
+      {%- set errors = [] -%}
+      {%- for f in kolla_ansible_check_config_files -%}
+      {%-   set mode = f.mode | regex_replace('^0', '') -%}
+      {%-   if f.isdir and mode != '770' -%}
+      {%-     set _ = errors.append('Unexpected permissions on directory ' ~ f.path ~ '. Got ' ~ mode ~ ', expected 770') -%}
+      {%-   elif not f.isdir and mode not in ['600', '660', '770'] -%}
+      {%-     set _ = errors.append('Unexpected permissions on file ' ~ f.path ~ '. Got ' ~ mode ~ ', expected 600, 660 or 770') -%}
+      {%-   endif -%}
+      {%-   if f.pw_name ~ ':' ~ f.gr_name != kolla_ansible_check_config_expected_owner -%}
+      {%-     set _ = errors.append('Unexpected ownership on ' ~ f.path ~ '. Got ' ~ f.pw_name ~ ':' ~ f.gr_name
+                                    ~ ', expected ' ~ kolla_ansible_check_config_expected_owner) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ errors }}
+  ansible.builtin.assert:
+    that: kolla_ansible_check_config_errors | length == 0
+    fail_msg: "{{ kolla_ansible_check_config_errors }}"
+    quiet: true
