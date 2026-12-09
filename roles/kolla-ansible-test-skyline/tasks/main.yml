@@ -29,6 +29,37 @@
         test_skyline_api_url: >-
           {{ test_skyline_endpoint.resources[0].url | replace('9998', '9999') }}/api/openstack/skyline/api/v1
 
+    - name: Log in to Skyline
+      when: not test_skyline_sso_enabled | bool
+      block:
+        - name: Read clouds.yaml
+          ansible.builtin.slurp:
+            src: "{{ test_skyline_clouds_yaml }}"
+          register: test_skyline_clouds
+
+        - name: Log in to Skyline with Keystone credentials
+          vars:
+            test_skyline_auth: "{{ (test_skyline_clouds.content | b64decode | from_yaml).clouds[test_skyline_cloud] }}"
+          ansible.builtin.uri:
+            url: "{{ test_skyline_api_url }}/login"
+            method: POST
+            body_format: json
+            body:
+              region: "{{ test_skyline_auth.region_name }}"
+              domain: "{{ test_skyline_auth.auth.user_domain_name }}"
+              username: "{{ test_skyline_auth.auth.username }}"
+              password: "{{ test_skyline_auth.auth.password }}"
+            headers:
+              Accept: application/json
+            validate_certs: false
+          no_log: true
+          register: test_skyline_login
+          until:
+            - test_skyline_login is success
+            - test_skyline_login.json.keystone_token is defined
+          retries: "{{ test_skyline_retries }}"
+          delay: "{{ test_skyline_delay }}"
+
     - name: Check Skyline SSO is {{ 'enabled' if test_skyline_sso_enabled | bool else 'disabled' }}
       ansible.builtin.uri:
         url: "{{ test_skyline_api_url }}/sso"
