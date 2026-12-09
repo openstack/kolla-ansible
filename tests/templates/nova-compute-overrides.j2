@@ -2,8 +2,11 @@
 force_config_drive = {{ force_config_drive }}
 [libvirt]
 {% if ansible_architecture == 'aarch64' %}
+# TODO(bbezak): Revert to max once Rocky 10 ships edk2 >= 202605
+# (https://github.com/tianocore/edk2/issues/11962; c10s rebase:
+# https://gitlab.com/redhat/centos-stream/rpms/edk2/-/commit/44685dce97c6e4f22b689ae0cfe91f434ae18474).
 cpu_mode = custom
-cpu_model=max
+cpu_models = cortex-a57
 {% elif ansible_architecture == 'x86_64' %}
 # RHEL 9 are being compiled for the x86_64-v2 architecture which is
 # newer than the qemu default of qemu64. Nehalem is apparently the
