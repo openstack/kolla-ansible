@@ -1,0 +1,95 @@
+---
+- name: Test Ironic
+  environment:
+    OS_CLIENT_CONFIG_FILE: "{{ test_ironic_clouds_yaml }}"
+    OS_CLOUD: "{{ test_ironic_cloud }}"
+  vars:
+    ansible_python_interpreter: "{{ kolla_ansible_venv_path }}/bin/python"
+  module_defaults:
+    group/openstack.cloud.openstack:
+      cloud: "{{ test_ironic_cloud }}"
+  block:
+    - name: Enable DHCP on the external subnet
+      openstack.cloud.resource:
+        service: network
+        type: subnet
+        attributes:
+          name: public1-subnet
+          is_dhcp_enabled: true
+
+    - name: List baremetal drivers
+      openstack.cloud.resources:
+        cloud: "{{ test_ironic_system_cloud }}"
+        service: baremetal
+        type: driver
+
+    - name: List baremetal nodes
+      openstack.cloud.baremetal_node_info:
+        cloud: "{{ test_ironic_system_cloud }}"
+
+    - name: List baremetal ports
+      openstack.cloud.baremetal_port_info:
+
+    # NOTE: There are no openstack.cloud modules for powering off enrolled
+    # nodes, the manage and provide provision state transitions, node
+    # validation and inventory.
+    - name: Power off baremetal nodes
+      ansible.builtin.command:
+        cmd: "{{ test_ironic_openstack_cmd }} baremetal node power off {{ item }}"
+      changed_when: true
+      loop: "{{ test_ironic_nodes }}"
+
+    - name: Manage baremetal nodes
+      ansible.builtin.command:
+        cmd: "{{ test_ironic_openstack_cmd }} baremetal node manage --wait {{ test_ironic_node_timeout }} {{ item }}"
+      changed_when: true
+      loop: "{{ test_ironic_nodes }}"
+
+    - name: Validate baremetal nodes
+      ansible.builtin.command:
+        cmd: "{{ test_ironic_openstack_cmd }} baremetal node validate {{ item }}"
+      changed_when: false
+      loop: "{{ test_ironic_nodes }}"
+
+    - name: Inspect baremetal nodes
+      openstack.cloud.baremetal_inspect:
+        name: "{{ item }}"
+        wait: true
+        timeout: "{{ test_ironic_node_timeout }}"
+      loop: "{{ test_ironic_nodes }}"
+
+    - name: Save baremetal node inventory
+      ansible.builtin.command:
+        cmd: "{{ test_ironic_openstack_cmd }} baremetal node inventory save {{ item }}"
+      changed_when: false
+      loop: "{{ test_ironic_nodes }}"
+
+    - name: Provide baremetal nodes
+      ansible.builtin.command:
+        cmd: "{{ test_ironic_openstack_cmd }} baremetal node provide --wait {{ test_ironic_node_timeout }} {{ item }}"
+      changed_when: true
+      loop: "{{ test_ironic_nodes }}"
+
+    # NOTE(mnasiadka): Wait for nova-compute-ironic to pick up the new node
+    - name: Wait for nova-compute-ironic to pick up the nodes
+      ansible.builtin.pause:
+        seconds: 60
+
+    - name: Create baremetal servers
+      openstack.cloud.server:
+        name: "{{ item.name }}"
+        image: cirros
+        flavor: "{{ item.flavor }}"
+        key_name: mykey
+        network: public1
+        wait: true
+        timeout: "{{ test_ironic_server_timeout }}"
+      loop: "{{ test_ironic_servers }}"
+
+    - name: Delete baremetal servers
+      openstack.cloud.server:
+        name: "{{ item.name }}"
+        state: absent
+        wait: true
+        timeout: "{{ test_ironic_server_timeout }}"
+      loop: "{{ test_ironic_servers }}"
