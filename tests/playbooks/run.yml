@@ -6,26 +6,9 @@
     - name: Refresh facts
       setup:
 
-    - name: Install dig for Designate testing
-      become: true
-      package:
-        name: "{{ 'bind-utils' if ansible_os_family == 'RedHat' else 'dnsutils' }}"
-      when: scenario == 'magnum'
-
-    - import_role:
-        name: kolla-ansible-setup-disks
-      when: scenario in ['cephadm']
-
-    - name: Update /etc/hosts with internal API FQDN
-      blockinfile:
-        dest: /etc/hosts
-        marker: "# {mark} ANSIBLE GENERATED INTERNAL API FQDN"
-        block: |
-          {{ kolla_internal_vip_address }} {{ kolla_internal_fqdn }}
-          192.0.2.1 pebble
-      become: True
-      when:
-        - scenario == "lets-encrypt"
+    - name: Run scenario specific host setup
+      include_tasks: "scenarios/{{ scenario }}-host-setup.yml"
+      when: (playbook_dir ~ '/scenarios/' ~ scenario ~ '-host-setup.yml') is file
 
     # NOTE(kevko): While in Rocky, virtualenv is included as part of the packages above, in Debuntu, virtualenv is in a separate package.
     - name: Install python3-virtualenv
@@ -145,9 +128,6 @@
       loop:
         - neutron
         - nova
-        - bifrost
-        - keystone-httpd/federation/oidc/metadata
-        - keystone-httpd/federation/oidc/attribute_maps
 
     - name: Generate configuration files
       template:
@@ -168,10 +148,6 @@
         - src: "tests/templates/global.conf.j2"
           dest: /etc/kolla/config/global.conf
           when: "{{ openstack_core_enabled }}"
-        # cinder.conf
-        - src: "tests/templates/cinder-overrides.j2"
-          dest: /etc/kolla/config/cinder.conf
-          when: "{{ scenario == 'cephadm' }}"
         # galera.cnf
         - src: "tests/templates/mariadb-overrides.j2"
           dest: /etc/kolla/config/galera.cnf
@@ -183,49 +159,7 @@
         - src: "tests/templates/neutron-server-overrides.j2"
           dest: /etc/kolla/config/neutron.conf
           when: "{{ openstack_core_enabled }}"
-        # bifrost/dib.yml
-        - src: "tests/templates/bifrost-dib-overrides.j2"
-          dest: /etc/kolla/config/bifrost/dib.yml
-          when: "{{ scenario == 'bifrost' }}"
-        # ironic.conf
-        - src: "tests/templates/ironic-overrides.j2"
-          dest: /etc/kolla/config/ironic.conf
-          when: "{{ scenario == 'ironic' or scenario == 'multi-compute-ironic' }}"
-        - src: "tests/templates/tenks-deploy-config.yml.j2"
-          dest: "{{ ansible_env.HOME }}/tenks.yml"
-          when: "{{ scenario == 'ironic' or scenario == 'multi-compute-ironic' }}"
-        # keystone-federation config
-        - src: "tests/templates/keystone-federation/idp.example.org%2Frealms%2Fexample.conf.j2"
-          dest: "/etc/kolla/config/keystone-httpd/federation/oidc/metadata/idp.example.org%2Frealms%2Fexample.conf"
-          when: "{{ scenario == 'federation' }}"
-        - src: "tests/templates/keystone-federation/idp.example.org%2Frealms%2Fexample.provider.j2"
-          dest: "/etc/kolla/config/keystone-httpd/federation/oidc/metadata/idp.example.org%2Frealms%2Fexample.provider"
-          when: "{{ scenario == 'federation' }}"
-        - src: "tests/templates/keystone-federation/idp.example.org%2Frealms%2Fexample.client.j2"
-          dest: "/etc/kolla/config/keystone-httpd/federation/oidc/metadata/idp.example.org%2Frealms%2Fexample.client"
-          when: "{{ scenario == 'federation' }}"
-        - src: "tests/templates/keystone-federation/attribute_mapping.json"
-          dest: "/etc/kolla/config/keystone-httpd/federation/oidc/attribute_maps/attribute_mapping.json"
-          when: "{{ scenario == 'federation' }}"
       when: item.when | default(true)
-
-    - block:
-        - name: Ensure ironic config directory exists
-          file:
-            path: /etc/kolla/config/ironic
-            state: directory
-            mode: 0777
-
-        - name: Download Ironic Python Agent (IPA) images
-          get_url:
-            url: "{{ ironic_ipa_files_url }}/{{ ironic_ipa_image }}.{{ item.src }}"
-            dest: "/etc/kolla/config/ironic/{{ item.dest }}"
-          with_items:
-            - src: initramfs
-              dest: ironic-agent.initramfs
-            - src: kernel
-              dest: ironic-agent.kernel
-      when: scenario == "ironic" or scenario == "multi-compute-ironic"
 
     - block:
         - name: Slurp requirements.yml
@@ -293,20 +227,14 @@
     - name: Generate passwords
       command: "{{ kolla_ansible_venv_path }}/bin/kolla-genpwd"
 
+    # NOTE: Runs before bootstrap-servers, which changes /etc/kolla permissions.
+    - name: Run scenario specific setup
+      include_tasks: "scenarios/{{ scenario }}-setup.yml"
+      when: (playbook_dir ~ '/scenarios/' ~ scenario ~ '-setup.yml') is file
+
     - name: Record the running state of the environment as seen by the setup module
       shell:
         cmd: "{{ kolla_ansible_venv_path }}/bin/ansible all -i {{ kolla_inventory_path }} -m setup > /tmp/logs/ansible/initial-setup"
-
-    # NOTE(yoctozepto): k-a octavia-certificates should run before k-a bootstrap-servers
-    # because the latter hijacks /etc/kolla permissions (due to same directory on the
-    # same host being used by both)
-    - name: Create TLS certificates for octavia
-      shell: |
-        source {{ kolla_ansible_venv_path }}/bin/activate
-        kolla-ansible octavia-certificates -i {{ kolla_inventory_path }} -vvvv
-      when: scenario in ['octavia']
-      args:
-        executable: /bin/bash
 
     - name: Ensure OpenStack clients are installed
       import_role:
@@ -334,44 +262,11 @@
     # ready to deploy the control plane services. Control flow now depends on
     # the scenario being exercised.
 
-    # Deploy cephadm on cephadm scenarios
-    - block:
-        - import_role:
-            name: cephadm
-
-        - name: Show free space
-          command:
-            cmd: df -h
-
-        - name: Ensure required kolla config directories exist
-          file:
-            state: directory
-            name: "/etc/kolla/config/{{ item.name }}"
-            mode: 0755
-          with_items: "{{ cephadm_kolla_ceph_services }}"
-
-        - name: Copy ceph.conf to enabled services
-          copy:
-            remote_src: True
-            src: "/etc/ceph/ceph.conf.fixed"
-            dest: "/etc/kolla/config/{{ item.name }}/ceph.conf"
-          with_items: "{{ cephadm_kolla_ceph_services }}"
-
-        - name: Copy keyrings to enabled services
-          copy:
-            remote_src: True
-            src: "/var/run/ceph/{{ ceph_fsid }}/{{ item.keyring }}"
-            dest: "/etc/kolla/config/{{ item.name }}/{{ item.keyring }}"
-          with_items: "{{ cephadm_kolla_ceph_services }}"
-          become: True
-      vars:
-        cephadm_kolla_ceph_services:
-          - { name: "cinder/cinder-volume", keyring: "ceph.client.cinder.keyring" }
-          - { name: "cinder/cinder-backup", keyring: "ceph.client.cinder.keyring" }
-          - { name: "cinder/cinder-backup", keyring: "ceph.client.cinder-backup.keyring" }
-          - { name: "glance", keyring: "ceph.client.glance.keyring" }
-          - { name: "nova", keyring: "ceph.client.cinder.keyring" }
-      when: scenario == "cephadm"
+    # NOTE: Runs after bootstrap-servers, e.g. to deploy services needed by the
+    # control plane.
+    - name: Run scenario specific pre-deploy
+      include_tasks: "scenarios/{{ scenario }}-pre-deploy.yml"
+      when: (playbook_dir ~ '/scenarios/' ~ scenario ~ '-pre-deploy.yml') is file
 
     # Deploy control plane. For upgrade jobs this is the previous release.
     - block:
@@ -409,11 +304,11 @@
               - python-tempestconf
               - "{{ tempest_src_dir if (zuul.branch == 'master' and not is_upgrade) else 'tempest' }}"
           when: openstack_core_tested
-
-        - name: Run scenario specific tests
-          include_tasks: "scenarios/{{ scenario }}.yml"
-          when: (playbook_dir ~ '/scenarios/' ~ scenario ~ '.yml') is file
       when: scenario != "bifrost"
+
+    - name: Run scenario specific tests
+      include_tasks: "scenarios/{{ scenario }}.yml"
+      when: (playbook_dir ~ '/scenarios/' ~ scenario ~ '.yml') is file
 
 # NOTE(yoctozepto): each host checks itself
 - hosts: all
@@ -582,19 +477,6 @@
             TLS_ENABLED: "{{ tls_enabled }}"
           when: scenario == "prometheus-opensearch"
       when: is_upgrade
-
-    # Bifrost testing.
-    - name: Bifrost testing
-      when: scenario == "bifrost"
-      block:
-        - import_role:
-            name: kolla-ansible-deploy-bifrost
-
-        - import_role:
-            name: kolla-ansible-test-bifrost
-
-        - import_role:
-            name: kolla-ansible-upgrade-bifrost
 
 # NOTE(yoctozepto): each host checks itself
 - hosts: all

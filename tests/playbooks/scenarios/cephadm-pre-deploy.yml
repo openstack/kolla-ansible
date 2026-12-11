@@ -1,0 +1,38 @@
+---
+- name: Deploy cephadm
+  vars:
+    cephadm_kolla_ceph_services:
+      - { name: "cinder/cinder-volume", keyring: "ceph.client.cinder.keyring" }
+      - { name: "cinder/cinder-backup", keyring: "ceph.client.cinder.keyring" }
+      - { name: "cinder/cinder-backup", keyring: "ceph.client.cinder-backup.keyring" }
+      - { name: "glance", keyring: "ceph.client.glance.keyring" }
+      - { name: "nova", keyring: "ceph.client.cinder.keyring" }
+  block:
+    - import_role:
+        name: cephadm
+
+    - name: Show free space
+      command:
+        cmd: df -h
+
+    - name: Ensure required kolla config directories exist
+      file:
+        state: directory
+        name: "/etc/kolla/config/{{ item.name }}"
+        mode: 0755
+      with_items: "{{ cephadm_kolla_ceph_services }}"
+
+    - name: Copy ceph.conf to enabled services
+      copy:
+        remote_src: True
+        src: "/etc/ceph/ceph.conf.fixed"
+        dest: "/etc/kolla/config/{{ item.name }}/ceph.conf"
+      with_items: "{{ cephadm_kolla_ceph_services }}"
+
+    - name: Copy keyrings to enabled services
+      copy:
+        remote_src: True
+        src: "/var/run/ceph/{{ ceph_fsid }}/{{ item.keyring }}"
+        dest: "/etc/kolla/config/{{ item.name }}/{{ item.keyring }}"
+      with_items: "{{ cephadm_kolla_ceph_services }}"
+      become: True
