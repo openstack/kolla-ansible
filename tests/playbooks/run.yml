@@ -6,48 +6,6 @@
     - name: Refresh facts
       setup:
 
-    # NOTE(yoctozepto): setting vars as facts for all to have them around in all the plays
-    - name: Set facts for commonly used variables
-      vars:
-        # NOTE(yoctozepto): needed here to use in other facts too
-        openstack_core_enabled: "{{ scenario not in ['bifrost', 'mariadb', 'prometheus-opensearch'] }}"
-        ironic_ipa_files_project: >-
-          {{ 'ironic-python-agent-builder' if ansible_architecture == 'aarch64'
-          else 'ironic-python-agent' }}
-        tenks_default_boot_mode: "{{ 'uefi' if ansible_architecture == 'aarch64' else 'bios' }}"
-        tenks_libvirt_vm_emulator: >-
-          {{ '/usr/libexec/qemu-kvm' if ansible_facts.os_family == 'RedHat'
-          else '/usr/bin/qemu-system-aarch64' if ansible_architecture == 'aarch64'
-          else '/usr/bin/qemu-system-x86_64' }}
-      set_fact:
-        kolla_inventory_path: "/etc/kolla/inventory"
-        logs_dir: "/tmp/logs"
-        ansible_collection_kolla_src_dir: "{{ ansible_env.PWD }}/src/{{ zuul.project.canonical_hostname }}/openstack/ansible-collection-kolla"
-        kolla_ansible_src_dir: "{{ ansible_env.PWD }}/src/{{ zuul.project.canonical_hostname }}/openstack/kolla-ansible"
-        kolla_ansible_local_src_dir: "{{ zuul.executor.work_root }}/src/{{ zuul.project.canonical_hostname }}/openstack/kolla-ansible"
-        tempest_src_dir: "{{ ansible_env.PWD }}/src/{{ zuul.project.canonical_hostname }}/openstack/tempest"
-        infra_dockerhub_mirror: "http://{{ zuul_site_mirror_fqdn }}:8082/"
-        need_build_image: "{{ kolla_build_images | default(false) }}"
-        build_image_tag: "change_{{ zuul.change | default('none') }}"
-        openstack_core_enabled: "{{ openstack_core_enabled }}"
-        openstack_core_tested: "{{ scenario in ['core', 'cephadm', 'cells', 'ovn', 'lets-encrypt', 'container-engine-migration'] }}"
-        dashboard_enabled: "{{ openstack_core_enabled }}"
-        upper_constraints_file: "{{ ansible_env.HOME }}/src/opendev.org/openstack/requirements/upper-constraints.txt"
-        previous_release_requirements_src_dir: "{{ ansible_env.HOME }}/src/previous-release-requirements"
-        docker_image_tag_suffix: "{{ '-aarch64' if ansible_architecture == 'aarch64' else '' }}"
-        ironic_ipa_files_url: >-
-          https://tarballs.opendev.org/openstack/{{ ironic_ipa_files_project }}/dib/files
-        ironic_ipa_image: >-
-          {{ 'ipa-debian-arm64-master' if ansible_architecture == 'aarch64'
-          else 'ipa-centos9-' ~ (zuul.branch | replace('/', '-')) }}
-        tenks_default_boot_mode: "{{ tenks_default_boot_mode }}"
-        tenks_libvirt_vm_arch: "{{ ansible_architecture }}"
-        tenks_libvirt_vm_emulator: "{{ tenks_libvirt_vm_emulator }}"
-        kolla_ansible_venv_path: "{{ ansible_env.HOME }}/kolla-ansible-venv"
-        kolla_runtime_venv_path: "{{ ansible_env.HOME }}/kolla-runtime-venv"
-        kolla_internal_fqdn: "kolla.example.com"
-        kolla_ansible_host: "{{ nodepool.private_ipv4 | default('', true) or ansible_host }}"
-
     - name: Install dig for Designate testing
       become: true
       package:
