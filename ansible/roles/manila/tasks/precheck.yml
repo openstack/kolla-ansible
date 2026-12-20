@@ -27,6 +27,16 @@
     - container_facts.containers['manila_api'] is not defined
     - inventory_hostname in groups['manila-api']
 
+- name: Check if at least one Manila backend is enabled
+  ansible.builtin.assert:
+    that:
+      - manila_enabled_backends | length > 0
+    fail_msg: >-
+      Manila is enabled, but no Manila backend is enabled. Enable at least
+      one backend with an enable_manila_backend_* variable.
+  run_once: true
+  when: not manila_skip_backend_check | bool
+
 - name: Check if VAST Manila backend configurations are defined
   ansible.builtin.assert:
     that:
