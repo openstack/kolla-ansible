@@ -99,3 +99,20 @@
           -v tests/testinfra
         chdir: "{{ zuul.project.src_dir }}"
       changed_when: false
+
+    # NOTE(kevko): Selenium is not needed anymore and only consumes memory during
+    # the Tempest tests. It is kept on failure, so that its logs are
+    # collected.
+    - name: Remove Selenium Firefox container (Docker)
+      become: true
+      when: container_engine == 'docker'
+      community.docker.docker_container:
+        name: "selenium"
+        state: absent
+
+    - name: Remove Selenium Firefox container (Podman)
+      become: true
+      when: container_engine == 'podman'
+      containers.podman.podman_container:
+        name: "selenium"
+        state: absent
