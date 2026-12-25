@@ -17,6 +17,18 @@
       - openstack/tenks
     vars:
       scenario: ironic
+      ironic_ipa_files_url: >-
+        https://tarballs.opendev.org/openstack/{{ 'ironic-python-agent-builder'
+        if ansible_architecture == 'aarch64' else 'ironic-python-agent' }}/dib/files
+      ironic_ipa_image: >-
+        {{ 'ipa-debian-arm64-master' if ansible_architecture == 'aarch64'
+        else 'ipa-centos9-' ~ (zuul.branch | replace('/', '-')) }}
+      tenks_default_boot_mode: "{{ 'uefi' if ansible_architecture == 'aarch64' else 'bios' }}"
+      tenks_libvirt_vm_arch: "{{ ansible_architecture }}"
+      tenks_libvirt_vm_emulator: >-
+        {{ '/usr/libexec/qemu-kvm' if ansible_facts.os_family == 'RedHat'
+        else '/usr/bin/qemu-system-aarch64' if ansible_architecture == 'aarch64'
+        else '/usr/bin/qemu-system-x86_64' }}
       scenario_images_extra:
         - ^dnsmasq
         - ^httpd

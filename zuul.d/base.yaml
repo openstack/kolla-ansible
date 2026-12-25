@@ -57,22 +57,35 @@
       ansible_core_version_slurp: "==2.20.*"
       ansible_core_version_max: "==2.21.*"
       ansible_core_version_min: "==2.20.*"
+      ansible_collection_kolla_src_dir: "{{ ansible_env.PWD }}/src/{{ zuul.project.canonical_hostname }}/openstack/ansible-collection-kolla"
       # NOTE(mgoddard): Test the use of interface names with dashes.
       api_interface_name: "vxlan-0"
       api_network_prefix: "192.0.2."
       api_network_prefix_length: "24"
       base_distro: "{{ zuul.job.split('-').2 }}"
+      build_image_tag: "change_{{ zuul.change | default('none') }}"
       # Mount the additional disk (if available) where the container engine
       # stores its data.
       configure_ephemeral_mountpoint: "/var/lib/{{ 'containers' if container_engine == 'podman' else 'docker' }}"
       configure_swap_size: 2048
       container_engine: "docker"
+      dashboard_enabled: "{{ openstack_core_enabled }}"
+      docker_image_tag_suffix: "{{ '-aarch64' if ansible_architecture == 'aarch64' else '' }}"
+      infra_dockerhub_mirror: "http://{{ zuul_site_mirror_fqdn }}:8082/"
       is_upgrade: "{{ 'upgrade' in zuul.job }}"
       is_slurp: "{{ 'slurp' in zuul.job }}"
+      kolla_ansible_host: "{{ nodepool.private_ipv4 | default('', true) or ansible_host }}"
+      kolla_ansible_local_src_dir: "{{ zuul.executor.work_root }}/src/{{ zuul.project.canonical_hostname }}/openstack/kolla-ansible"
+      kolla_ansible_src_dir: "{{ ansible_env.PWD }}/src/{{ zuul.project.canonical_hostname }}/openstack/kolla-ansible"
       kolla_ansible_tempest_regex:
         - .*smoke.*
+      kolla_ansible_venv_path: "{{ ansible_env.HOME }}/kolla-ansible-venv"
+      kolla_inventory_path: "/etc/kolla/inventory"
       kolla_internal_vip_address: "192.0.2.10"
+      kolla_runtime_venv_path: "{{ ansible_env.HOME }}/kolla-runtime-venv"
       le_enabled: false
+      logs_dir: "/tmp/logs"
+      need_build_image: "{{ kolla_build_images | default(false) }}"
       neutron_external_bridge_name: br-0
       neutron_external_interface_name: >-
         veth-{{ neutron_external_bridge_name }}-ext
@@ -82,7 +95,11 @@
       neutron_tenant_network_dns_server: "8.8.8.8"
       neutron_tenant_network_prefix: "203.0.113."
       neutron_tenant_network_prefix_length: "24"
+      # Whether core OpenStack services are deployed, and tested (with Tempest).
+      openstack_core_enabled: true
+      openstack_core_tested: "{{ scenario == 'core' }}"
       previous_release: "{{ '2026.1' if is_slurp else '2026.2' }}"
+      previous_release_requirements_src_dir: "{{ ansible_env.HOME }}/src/previous-release-requirements"
       scenario: core
       scenario_images_core:
         - ^cron
@@ -102,5 +119,7 @@
         - ^placement
         - ^proxysql
         - ^rabbitmq
+      tempest_src_dir: "{{ ansible_env.PWD }}/src/{{ zuul.project.canonical_hostname }}/openstack/tempest"
       tls_enabled: true
+      upper_constraints_file: "{{ ansible_env.HOME }}/src/opendev.org/openstack/requirements/upper-constraints.txt"
       virt_type: qemu
