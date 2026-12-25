@@ -1,0 +1,22 @@
+---
+- name: Ensure keystone-httpd configuration directories exist
+  file:
+    path: "/etc/kolla/config/{{ item }}"
+    state: directory
+  loop:
+    - keystone-httpd/federation/oidc/metadata
+    - keystone-httpd/federation/oidc/attribute_maps
+
+- name: Generate keystone federation configuration files
+  template:
+    src: "{{ kolla_ansible_local_src_dir }}/tests/templates/keystone-federation/{{ item.src }}"
+    dest: "/etc/kolla/config/keystone-httpd/federation/oidc/{{ item.dest }}"
+  loop:
+    - src: "idp.example.org%2Frealms%2Fexample.conf.j2"
+      dest: "metadata/idp.example.org%2Frealms%2Fexample.conf"
+    - src: "idp.example.org%2Frealms%2Fexample.provider.j2"
+      dest: "metadata/idp.example.org%2Frealms%2Fexample.provider"
+    - src: "idp.example.org%2Frealms%2Fexample.client.j2"
+      dest: "metadata/idp.example.org%2Frealms%2Fexample.client"
+    - src: "attribute_mapping.json"
+      dest: "attribute_maps/attribute_mapping.json"

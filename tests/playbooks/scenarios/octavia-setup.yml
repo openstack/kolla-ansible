@@ -1,0 +1,10 @@
+---
+# NOTE(yoctozepto): k-a octavia-certificates should run before k-a bootstrap-servers
+# because the latter hijacks /etc/kolla permissions (due to same directory on the
+# same host being used by both)
+- name: Create TLS certificates for octavia
+  shell: |
+    source {{ kolla_ansible_venv_path }}/bin/activate
+    kolla-ansible octavia-certificates -i {{ kolla_inventory_path }} -vvvv
+  args:
+    executable: /bin/bash
