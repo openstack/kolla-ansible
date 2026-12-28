@@ -262,6 +262,30 @@
             new_requirements:
               collections: "{{ (old_requirements.collections | rejectattr('name', 'search', 'ansible-collection-kolla') | list) + [new_requirement] }}"
 
+        # NOTE: Ansible Galaxy is unstable, get the collections from git. The
+        # limits match requirements-core.yml of the current and previous
+        # releases, collections already using git are left untouched.
+        - &collections_from_git
+          name: Use git instead of Ansible Galaxy in requirements-core.yml
+          replace:
+            path: "{{ kolla_ansible_src_dir }}/requirements-core.yml"
+            regexp: '  - name: {{ item.name | regex_escape }}\n    source: .*\n    version: {{ item.limit }}$'
+            replace: "  - name: https://github.com/{{ item.repo }}\n    type: git\n    version: {{ item.version }}{{ dependency if item.name == 'community.docker' else '' }}"
+          vars:
+            # ansible-galaxy would otherwise get this dependency of
+            # community.docker and community.general from Ansible Galaxy.
+            dependency: "\n  - name: https://github.com/ansible-collections/community.library_inventory_filtering\n    type: git\n    version: 1.1.5"
+          loop:
+            - {name: ansible.netcommon, limit: "<9", repo: ansible-collections/ansible.netcommon, version: v8.8.1}
+            - {name: ansible.posix, limit: "<3", repo: ansible-collections/ansible.posix, version: 2.2.2}
+            - {name: ansible.utils, limit: "<7", repo: ansible-collections/ansible.utils, version: v6.1.1}
+            - {name: community.crypto, limit: "<4", repo: ansible-collections/community.crypto, version: 3.7.0}
+            - {name: community.docker, limit: "<5", repo: ansible-collections/community.docker, version: 4.8.11}
+            - {name: community.docker, limit: "<6", repo: ansible-collections/community.docker, version: 5.4.2}
+            - {name: community.general, limit: "<12", repo: ansible-collections/community.general, version: 11.4.10}
+            - {name: community.general, limit: "<14", repo: ansible-collections/community.general, version: 13.5.2}
+            - {name: containers.podman, limit: "<2", repo: containers/ansible-podman-collections, version: 1.21.2}
+
     - name: Ensure /etc/ansible exists
       file:
         path: /etc/ansible
@@ -606,12 +630,12 @@
               git log --pretty=oneline  -1
             chdir: "{{ ansible_collection_kolla_src_dir }}"
 
-        # NOTE(frickler): We modified requirements.yml, need to revert the
+        # NOTE(frickler): We modified the requirements files, need to revert the
         # changes in order for the branch checkout to succeed
         - name: Checkout the current kolla-ansible branch
           shell:
             cmd: |
-              git checkout requirements.yml
+              git checkout requirements.yml requirements-core.yml
               git checkout {{ zuul.branch }}
               echo "kolla-ansible checked out to:"
               git log --pretty=oneline  -1
@@ -660,6 +684,8 @@
               type: dir
             new_requirements:
               collections: "{{ (old_requirements.collections | rejectattr('name', 'search', 'ansible-collection-kolla') | list) + [new_requirement] }}"
+
+        - *collections_from_git
 
         - name: Upgrade ansible
           vars:
