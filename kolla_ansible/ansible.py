@@ -315,6 +315,9 @@ def install_galaxy_collections(force: bool = True,
     :param requirements: Paths to requirements files to use instead of
         the bundled requirements.yml and requirements-core.yml.
     """
+    # NOTE: The bundled files do not use Ansible Galaxy, fail when one of the
+    # dependencies is missing there.
+    offline = not requirements
     if requirements:
         LOG.warning("Using custom requirements files instead of the bundled "
                     "requirements.yml and requirements-core.yml: %s",
@@ -325,4 +328,5 @@ def install_galaxy_collections(force: bool = True,
             utils.get_data_files_path("requirements-core.yml"),
         ]
     for requirements_file in requirements:
-        utils.galaxy_collection_install(requirements_file, force=force)
+        utils.galaxy_collection_install(requirements_file, force=force,
+                                        offline=offline)

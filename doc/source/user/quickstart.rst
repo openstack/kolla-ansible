@@ -130,12 +130,12 @@ Install Ansible Galaxy dependencies:
 .. note::
 
    The bundled ``requirements-core.yml`` installs collections from
-   ``https://galaxy.ansible.com``. To install them from a mirror, copy the
-   file from ``/path/to/venv/share/kolla-ansible/requirements-core.yml``,
-   change the ``source`` of each collection and pass it using the
-   ``--requirements`` option. The option can be specified multiple times
-   and replaces both bundled requirements files, so pass the bundled
-   ``requirements.yml`` as well if it is still needed:
+   ``https://github.com``. To install them from a mirror or Ansible Galaxy,
+   copy the file from
+   ``/path/to/venv/share/kolla-ansible/requirements-core.yml``, change the
+   collections and pass it using the ``--requirements`` option. The option can
+   be specified multiple times and replaces both bundled requirements files, so
+   pass the bundled ``requirements.yml`` as well if it is still needed:
 
    .. code-block:: console
 
