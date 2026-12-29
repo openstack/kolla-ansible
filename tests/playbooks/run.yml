@@ -182,11 +182,10 @@
             new_requirements:
               collections: "{{ (old_requirements.collections | rejectattr('name', 'search', 'ansible-collection-kolla') | list) + [new_requirement] }}"
 
-        # NOTE: Ansible Galaxy is unstable, get the collections from git. The
-        # limits match requirements-core.yml of the current and previous
-        # releases, collections already using git are left untouched.
-        - &collections_from_git
-          name: Use git instead of Ansible Galaxy in requirements-core.yml
+        # NOTE: Previous releases get the collections from Ansible Galaxy,
+        # which is unstable. The limits match requirements-core.yml of those
+        # releases.
+        - name: Use git instead of Ansible Galaxy in requirements-core.yml
           replace:
             path: "{{ kolla_ansible_src_dir }}/requirements-core.yml"
             regexp: '  - name: {{ item.name | regex_escape }}\n    source: .*\n    version: {{ item.limit }}$'
@@ -205,6 +204,7 @@
             - {name: community.general, limit: "<12", repo: ansible-collections/community.general, version: 11.4.10}
             - {name: community.general, limit: "<14", repo: ansible-collections/community.general, version: 13.5.2}
             - {name: containers.podman, limit: "<2", repo: containers/ansible-podman-collections, version: 1.21.2}
+          when: is_upgrade
 
     - name: Ensure /etc/ansible exists
       file:
@@ -431,8 +431,6 @@
               type: dir
             new_requirements:
               collections: "{{ (old_requirements.collections | rejectattr('name', 'search', 'ansible-collection-kolla') | list) + [new_requirement] }}"
-
-        - *collections_from_git
 
         - name: Upgrade ansible
           vars:
