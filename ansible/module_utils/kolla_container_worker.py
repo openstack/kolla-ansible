@@ -746,6 +746,42 @@ class ContainerWorker(ABC):
     def ensure_image(self):
         pass
 
+    def get_started_at(self):
+        container_info = self.get_container_info()
+        if not container_info:
+            return None
+        return container_info.get('State', {}).get('StartedAt')
+
+    def wait_for_started(self, previous_started_at=None):
+        # NOTE(mnasiadka): systemd reports the unit as running as soon as
+        # the container engine CLI is forked, which can be well before the
+        # container itself is started. Wait for StartedAt to change, so a
+        # container that started and exited quickly does not block us.
+        timeout = self.params.get('client_timeout', 120)
+        interval = 1
+        elapsed = 0
+
+        while elapsed <= timeout:
+            container_info = self.get_container_info()
+            if not container_info:
+                self.module.fail_json(
+                    changed=True,
+                    msg="Container {} disappeared while waiting for it to "
+                        "start".format(self.params.get('name'))
+                )
+            started_at = container_info.get('State', {}).get('StartedAt')
+            if (started_at and started_at != previous_started_at and
+                    not started_at.startswith('0001-01-01')):
+                return
+            sleep(interval)
+            elapsed += interval
+
+        self.module.fail_json(
+            changed=True,
+            msg="Timed out waiting for container {} to "
+                "start".format(self.params.get('name'))
+        )
+
     def wait_for_healthy(self):
         if not self.params.get('wait_for_healthy'):
             return
