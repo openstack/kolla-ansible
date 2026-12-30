@@ -41,7 +41,13 @@ class TestSystemd(base.BaseTestCase):
             restart_retries=10,
             graceful_timeout=15
         )
-        swm.sleep = mock.Mock()
+        self.clock = 0.0
+
+        def fake_sleep(seconds):
+            self.clock += seconds
+
+        swm.sleep = mock.Mock(side_effect=fake_sleep)
+        swm.monotonic = mock.Mock(side_effect=lambda: self.clock)
         self.sw = swm.SystemdWorker(self.params_dict)
 
     def test_manager(self):
@@ -303,12 +309,26 @@ class TestSystemd(base.BaseTestCase):
         result = self.sw.wait_for_unit(10)
 
         self.assertTrue(result)
+        swm.sleep.assert_called_once_with(0.1)
 
-    def test_wait_for_unit_timeout(self):
+    def test_wait_for_unit_backoff(self):
         self.sw.get_unit_state = mock.Mock()
         self.sw.get_unit_state.side_effect = [
-            'starting', 'starting', 'failed', 'failed']
+            'starting', 'starting', 'starting', 'starting', 'starting',
+            'starting', 'running']
+
+        result = self.sw.wait_for_unit(10)
+
+        self.assertTrue(result)
+        self.assertEqual(
+            [0.1, 0.2, 0.4, 0.8, 1, 1],
+            [c.args[0] for c in swm.sleep.call_args_list])
+
+    def test_wait_for_unit_timeout(self):
+        self.sw.get_unit_state = mock.Mock(return_value='failed')
 
         result = self.sw.wait_for_unit(10)
 
         self.assertFalse(result)
+        self.assertGreater(self.clock, 10)
+        self.assertLessEqual(self.clock, 11)
