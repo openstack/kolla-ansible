@@ -4,8 +4,27 @@
   vars:
     service_name: "nova-libvirt"
     service: "{{ nova_cell_services[service_name] }}"
+    # Use the first host that is still in the play, so that an unreachable
+    # or failed host does not cause the run_once tasks to fail all hosts.
+    # Fall back to the first host in the group if none are in the play, for
+    # example when using --limit.
+    nova_libvirt_version_check_host: >-
+      {{ (groups[service.group] | select('in', ansible_play_batch) | list or
+          groups[service.group]) | first }}
   tags: nova-libvirt-version-check
   block:
+    # NOTE: This runs on every host before the run_once tasks below, so that
+    # any unreachable hosts are removed from the play first.
+    - name: Get container facts
+      become: true
+      kolla_container_facts:
+        action: get_containers
+        container_engine: "{{ kolla_container_engine }}"
+        name:
+          - "{{ service.container_name }}"
+      register: container_facts_per_host
+      when: inventory_hostname in groups[service.group]
+
     - name: Get new Libvirt version
       become: true
       kolla_container:
@@ -24,29 +43,21 @@
       failed_when: false
       check_mode: false
       run_once: true
-      delegate_to: "{{ groups[service.group] | first }}"
+      delegate_to: "{{ nova_libvirt_version_check_host }}"
 
     - name: Cache new Libvirt version
       ansible.builtin.set_fact:
         libvirt_new_version: "{{ libvirt_version_new.stdout | regex_search('[0-9]+\\.[0-9]+\\.[0-9]+') }}"
       run_once: true
       delegate_facts: true
-      delegate_to: "{{ groups[service.group] | first }}"
+      delegate_to: "{{ nova_libvirt_version_check_host }}"
 
     - name: Get nova_libvirt image info
       ansible.builtin.include_role:
         name: service-image-info
+      vars:
+        service_image_info_delegate_host: "{{ nova_libvirt_version_check_host }}"
       run_once: true
-
-    - name: Get container facts
-      become: true
-      kolla_container_facts:
-        action: get_containers
-        container_engine: "{{ kolla_container_engine }}"
-        name:
-          - "{{ service.container_name }}"
-      register: container_facts_per_host
-      when: inventory_hostname in groups[service.group]
 
     - name: Get current Libvirt version
       any_errors_fatal: true
@@ -57,15 +68,15 @@
       when:
         - container_facts_per_host is not skipped
         - container_facts_per_host.containers[service.container_name] is defined
-        - (hostvars[groups[service.group] | first].service_image_info.images | default([]) | length) > 0
+        - (hostvars[nova_libvirt_version_check_host].service_image_info.images | default([]) | length) > 0
         - container_facts_per_host.containers[service.container_name].Image
-          != hostvars[groups[service.group] | first].service_image_info.images[0].Id
+          != hostvars[nova_libvirt_version_check_host].service_image_info.images[0].Id
 
     - name: Check that the new Libvirt version is >= current
       any_errors_fatal: true
       vars:
         current_version: "{{ libvirt_version_current_results.stdout | regex_search('[0-9]+\\.[0-9]+\\.[0-9]+') }}"
-        new_version: "{{ hostvars[groups[service.group] | first].libvirt_new_version }}"
+        new_version: "{{ hostvars[nova_libvirt_version_check_host].libvirt_new_version }}"
       ansible.builtin.assert:
         that: "{{ new_version is version(current_version, '>=', strict=true) }}"
         fail_msg: >
