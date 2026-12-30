@@ -95,7 +95,8 @@ def _get_base_path() -> os.path:
 
 def galaxy_collection_install(requirements_file: str,
                               collections_path: str = None,
-                              force: bool = False) -> None:
+                              force: bool = False,
+                              offline: bool = False) -> None:
     """Install ansible collections needed by kolla-ansible roles."""
     requirements = read_yaml_file(requirements_file)
     if not isinstance(requirements, dict):
@@ -108,6 +109,8 @@ def galaxy_collection_install(requirements_file: str,
     args += ["--requirements-file", requirements_file]
     if force:
         args += ["--force"]
+    if offline:
+        args += ["--offline"]
 
     for retry_count in range(1, 6):
         try:
